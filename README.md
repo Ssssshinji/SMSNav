@@ -150,6 +150,7 @@ Demo 的 `Config/DefaultGame.ini` 使用 `PathOffsetStrategy=EngineDefault`。`R
 - 目前固定 **4 个体型组**（蓝图枚举底层是 uint8，实际使用 4 个 bit）；如需更多组需要扩展枚举与位宽。
 - 走廊物理宽度必须 **≥ 2 × BaseNavMeshAgentRadius**（默认 69 cm），否则 NavMesh 里根本不存在通道，任何体型都无法通过——这是单张 NavMesh 的固有限制。
 - 宽度测量基于 NavMesh 多边形，`BaseNavMeshAgentRadius` 越小测量越精细，但 NavMesh 本身也会更破碎。
+- **Cell Size 会决定窄通道能不能生成**：NavMesh 是按 `Cell Size`（Project Settings → Navigation Mesh → Cell Size，默认 19 cm）栅格化生成的，走廊在栅格上的净宽约为 `(物理宽度 - 2 × AgentRadius) / CellSize` 个格子。Cell Size 偏大时，为小体型准备的窄通道（比如 80 cm）可能只剩 1~2 个格子，经过轮廓简化和区域合并后**整段从 NavMesh 中消失**——这时不是"Small 过不去"，而是所有体型都过不去，插件的宽度测量和位标记也无从谈起。想让更小的体型钻更窄的通道，就要同步调小 Cell Size 并重新生成 NavMesh；代价是生成时间和内存成倍增加，可按"最窄通道净宽 ≥ 3 个格子"来估算。
 - `RaycastBisector` 偏移只处理路径的内部点，起点和终点不移动；两点直连路径不做偏移。
 - `RaycastBisector` 的偏移量等于 `胶囊半径 - BaseNavMeshAgentRadius`，当走廊物理余量小于该值时，路径点会被推到贴墙的拐角，大体积怪物可能卡住（Demo 中 80 cm 半径走 200 cm 走廊即为此情况），因此 Demo 使用 `EngineDefault` 策略。
 - 路径偏移按**路径内容**去重：`RequestMove()`（内部会调用 `OnPathUpdated()`）和后续的路径更新事件都走同一个入口，同一份路径点只偏移一次；引擎重新寻路、路径点发生变化后会重新偏移，不会叠加。
