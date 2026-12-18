@@ -1,0 +1,24 @@
+{
+	"FileVersion": 3,
+	"EngineAssociation": "5.7",
+	"Category": "",
+	"Description": "Minimal demo for the SMS-Nav plugin: one NavMesh, four agent sizes.",
+	"Modules": [
+		{
+			"Name": "SMSNavDemo",
+			"Type": "Runtime",
+			"LoadingPhase": "Default",
+			"AdditionalDependencies": [
+				"Engine",
+				"AIModule",
+				"NavigationSystem"
+			]
+		}
+	],
+	"Plugins": [
+		{
+			"Name": "SMSNav",
+			"Enabled": true
+		}
+	]
+}
