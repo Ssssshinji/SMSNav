@@ -3,8 +3,11 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "AI/Navigation/NavigationTypes.h"
 #include "Navigation/PathFollowingComponent.h"
 #include "SMSNavPathFollowingComponent.generated.h"
+
+struct FNavMeshPath;
 
 /**
  * Custom PathFollowingComponent that offsets path points away from navmesh edges
@@ -14,6 +17,13 @@
  * Supports two strategies selectable via SMSNavSettings:
  * - EngineDefault: uses FNavMeshPath::OffsetFromCorners() (topological, corridor-edge sliding)
  * - RaycastBisector: pushes corners outward along angle bisector, clamped by Detour raycast
+ *
+ * The offset is applied exactly once per distinct path content. The base class
+ * calls OnPathUpdated() from RequestMove() and from every path-update event, so
+ * OnPathUpdated() is the single entry point; calls for points that were already
+ * offset are ignored. Without this guard the offset compounds -- each pass pushes
+ * path points further and inserts more points, eventually pinning large agents
+ * against walls.
  */
 UCLASS()
 class SMSNAV_API USMSNavPathFollowingComponent : public UPathFollowingComponent
@@ -23,11 +33,7 @@ class SMSNAV_API USMSNavPathFollowingComponent : public UPathFollowingComponent
 public:
 	//~ Begin UPathFollowingComponent interface
 
-	/** Intercept path assignment to apply SMS-Nav offset. */
-	virtual FAIRequestID RequestMove(const FAIMoveRequest& RequestData,
-		FNavPathSharedPtr InPath) override;
-
-	/** Called when path is updated -- reapply offset if needed. */
+	/** Called when a path is assigned (RequestMove) or updated; applies the SMS-Nav offset. */
 	virtual void OnPathUpdated() override;
 
 	//~ End UPathFollowingComponent interface
@@ -49,7 +55,22 @@ protected:
 	/** Whether path offset should be applied to this path. */
 	bool ShouldApplyPathOffset(const FNavPathSharedPtr& InPath) const;
 
+	/** Whether InPath still holds exactly the offset result produced last time.
+	 *  A path update that regenerated the points will differ and be offset again. */
+	bool IsPathAlreadyOffset(const FNavPathSharedPtr& InPath) const;
+
+	/** Store the offset result so the same path content is never offset twice. */
+	void RememberOffsetResult(const FNavPathSharedPtr& InPath);
+
+	/** Forget the stored offset result (path no longer qualifies for offset). */
+	void ForgetOffsetResult();
+
 	/** Draw debug visualization of the path.
 	 *  @param bIsPostOffset  If true, draw as post-offset (red); if false, draw as pre-offset (green). */
 	void DrawDebugPath(const FNavPathSharedPtr& InPath, bool bIsPostOffset);
+
+private:
+	/** Path last offset by this component, and the exact points it produced. */
+	TWeakPtr<FNavigationPath, ESPMode::ThreadSafe> LastOffsetPath;
+	TArray<FNavPathPoint> LastOffsetPoints;
 };

@@ -152,7 +152,7 @@ Demo 的 `Config/DefaultGame.ini` 使用 `PathOffsetStrategy=EngineDefault`。`R
 - 宽度测量基于 NavMesh 多边形，`BaseNavMeshAgentRadius` 越小测量越精细，但 NavMesh 本身也会更破碎。
 - `RaycastBisector` 偏移只处理路径的内部点，起点和终点不移动；两点直连路径不做偏移。
 - `RaycastBisector` 的偏移量等于 `胶囊半径 - BaseNavMeshAgentRadius`，当走廊物理余量小于该值时，路径点会被推到贴墙的拐角，大体积怪物可能卡住（Demo 中 80 cm 半径走 200 cm 走廊即为此情况），因此 Demo 使用 `EngineDefault` 策略。
-- `RequestMove` 与 `OnPathUpdated` 都会触发路径偏移，同一条路径在一次移动中可能被重复偏移（日志中表现为路径点数量递增）。演示中不影响结果，但在长路径上建议自行去重。
+- 路径偏移按**路径内容**去重：`RequestMove()`（内部会调用 `OnPathUpdated()`）和后续的路径更新事件都走同一个入口，同一份路径点只偏移一次；引擎重新寻路、路径点发生变化后会重新偏移，不会叠加。
 - 每次 NavMesh 生成完成后会重算全部多边形的标志（每个多边形对每条实心边做一次 Detour raycast），超大世界的首次生成会有额外耗时，具体见 `LogSMSNav` 中的统计。
 - StateTree 任务在"目标移动后重新发请求"的分支里只带部分参数（验收半径、过滤器等），其余参数未复制，代码中有注释说明。
 

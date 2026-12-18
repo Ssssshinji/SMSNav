@@ -17,35 +17,28 @@ USMSNavPathFollowingComponent::USMSNavPathFollowingComponent(const FObjectInitia
 {
 }
 
-FAIRequestID USMSNavPathFollowingComponent::RequestMove(
-	const FAIMoveRequest& RequestData, FNavPathSharedPtr InPath)
-{
-	// Let the base class handle the path first
-	FAIRequestID Result = Super::RequestMove(RequestData, InPath);
-
-	// Draw pre-offset debug path (even for straight-line paths that won't be offset)
-	DrawDebugPath(InPath, /*bIsPostOffset=*/false);
-
-	// Apply offset if appropriate
-	if (Result.IsValid() && ShouldApplyPathOffset(InPath))
-	{
-		ApplyPathOffset();
-	}
-
-	return Result;
-}
-
 void USMSNavPathFollowingComponent::OnPathUpdated()
 {
 	Super::OnPathUpdated();
 
-	// Draw pre-offset debug path
-	DrawDebugPath(Path, /*bIsPostOffset=*/false);
-
-	if (ShouldApplyPathOffset(Path))
+	if (!ShouldApplyPathOffset(Path))
 	{
-		ApplyPathOffset();
+		// Still show the unoffset path when debug drawing is on.
+		DrawDebugPath(Path, /*bIsPostOffset=*/false);
+		ForgetOffsetResult();
+		return;
 	}
+
+	// RequestMove() and later "Updated" events both end up here. Offset each
+	// distinct path content exactly once so the offset doesn't compound.
+	if (IsPathAlreadyOffset(Path))
+	{
+		return;
+	}
+
+	DrawDebugPath(Path, /*bIsPostOffset=*/false);
+	ApplyPathOffset();
+	RememberOffsetResult(Path);
 }
 
 bool USMSNavPathFollowingComponent::ShouldApplyPathOffset(const FNavPathSharedPtr& InPath) const
@@ -68,6 +61,46 @@ bool USMSNavPathFollowingComponent::ShouldApplyPathOffset(const FNavPathSharedPt
 	}
 
 	return true;
+}
+
+bool USMSNavPathFollowingComponent::IsPathAlreadyOffset(const FNavPathSharedPtr& InPath) const
+{
+	if (!InPath.IsValid() || LastOffsetPath.Pin() != InPath)
+	{
+		return false;
+	}
+
+	const TArray<FNavPathPoint>& Points = InPath->GetPathPoints();
+	if (Points.Num() != LastOffsetPoints.Num())
+	{
+		return false;
+	}
+
+	for (int32 PointIndex = 0; PointIndex < Points.Num(); ++PointIndex)
+	{
+		if (!(Points[PointIndex] == LastOffsetPoints[PointIndex]))
+		{
+			return false;
+		}
+	}
+
+	return true;
+}
+
+void USMSNavPathFollowingComponent::RememberOffsetResult(const FNavPathSharedPtr& InPath)
+{
+	LastOffsetPath = InPath;
+	LastOffsetPoints.Reset();
+	if (InPath.IsValid())
+	{
+		LastOffsetPoints.Append(InPath->GetPathPoints());
+	}
+}
+
+void USMSNavPathFollowingComponent::ForgetOffsetResult()
+{
+	LastOffsetPath.Reset();
+	LastOffsetPoints.Reset();
 }
 
 void USMSNavPathFollowingComponent::ApplyPathOffset()
